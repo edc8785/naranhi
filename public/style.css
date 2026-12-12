@@ -1,0 +1,124 @@
+:root{font-family:system-ui,-apple-system,sans-serif;color:#39295c;background:#eee8f7;--green:#39295c;--muted:#6a5c7c;--paper:#fbf8ff;--line:#e7dff1;--accent:#faddce}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0}
+button,input,textarea{font:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:13px;padding:.6rem .85rem;background:#efe7fa;color:var(--green);font-weight:650}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #7459a6;outline-offset:2px}
+[hidden]{display:none!important}
+.shell{max-width:640px;min-height:100dvh;margin:auto;background:var(--paper)}
+header{background:var(--green);color:white;display:flex;align-items:center;justify-content:space-between;padding:calc(16px + env(safe-area-inset-top)) 22px 16px}
+.brand{display:flex;align-items:center;gap:10px;font-size:1.25rem;font-weight:800}
+.mark{display:grid;place-items:center;background:var(--accent);color:var(--green);width:34px;height:34px;border-radius:50%}
+.light{background:#645283;color:white;font-size:.9rem}
+main{padding:22px 20px 120px}
+h1,h2,h3,p{margin:0}
+h1{font-size:2.2rem;letter-spacing:-.065em;line-height:1.2}
+h2{font-size:1.15rem;letter-spacing:-.035em}
+h3{font-size:1rem}
+.hero{background:var(--green);color:white;padding:24px;border-radius:22px;margin-bottom:24px}
+.hero p{margin-bottom:10px;color:#5b477a}
+.heading,.section-head,.actions,.month{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.heading{margin-bottom:20px}
+.section{margin:0 0 24px}
+.section-head{margin-bottom:8px}
+.section-head button{background:transparent}
+.card,.row{background:white;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.item{min-width:0;overflow-wrap:anywhere}
+.muted,.item p{font-size:.9rem;color:var(--muted);margin-top:5px}
+.checked{color:var(--muted);text-decoration:line-through}
+.check{min-width:44px;padding:0}
+.primary{background:var(--green);color:white}
+.accent{background:var(--accent)}
+.empty{padding:16px;color:var(--muted);background:#f0eafb;border-radius:13px}
+nav{position:fixed;bottom:0;width:min(100%,640px);display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:white;border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:1}
+nav button{background:white;font-size:.88rem}
+nav span{display:block;font-size:1.16rem}
+nav [aria-current=page]{background:#e8dbfb}
+dialog{width:min(calc(100% - 28px),470px);border:0;border-radius:20px;padding:20px;color:var(--green)}
+dialog::backdrop{background:#2f204aad}
+form{display:grid;gap:12px;margin-top:15px}
+label{display:grid;gap:5px;font-weight:650}
+input,textarea{min-width:0;width:100%;border:1px solid #cbbbdc;border-radius:10px;padding:10px;color:var(--green);background:white}
+textarea{resize:vertical}
+.actions{justify-content:flex-end;flex-wrap:wrap}
+.month{margin-bottom:12px}.month button{min-width:44px}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin-bottom:18px}
+.calendar span{font-size:.8rem;color:var(--muted);padding:5px 0}
+.calendar button{padding:0;background:white;position:relative}
+.calendar .selected{background:var(--green);color:white}
+.calendar i{background:#a580df;border-radius:50%;width:5px;height:5px;position:absolute;bottom:4px;left:calc(50% - 2px)}
+#status{padding:12px 20px;background:#fff0cc;color:#593b12}
+details{margin-top:8px}
+details button{margin-top:8px}
+.onboarding{max-width:400px;margin:24px auto}
+.onboarding>p{margin-top:12px;line-height:1.55}
+
+.hero{background:#e8dcfc;color:var(--green)}
+.notification-settings{margin:1rem 0;border-top:1px solid var(--line);padding-top:1rem}
+.notification-settings .actions{justify-content:flex-start;margin-top:.55rem}
+#push-status{font-size:.9rem;margin-top:.5rem}
+.danger{color:#a02943;margin-right:auto}
+
+/* Keep native pickers inside their grid column on iOS. */
+label{display:block;min-width:0}
+label input:not([type=checkbox]),label textarea{display:block;margin-top:.4rem}
+label input,label textarea{font-size:1rem;font-weight:500;max-width:100%}
+textarea{min-height:68px}
+.empty,.item-note{overflow-wrap:anywhere}
+.item-note{white-space:pre-wrap}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;column-gap:10px;padding:11px 12px}
+.event-icon{border-radius:12px;background:#eee5ff;color:var(--green);display:grid;place-items:center;height:42px;font-size:1.25rem}
+.row .check,.row .more{background:#f5eefc;width:44px;padding:0}
+.row .more{font-size:1.3rem}
+.item-heading{display:flex;align-items:center;gap:8px}
+.item-heading h3{min-width:0;flex:1;line-height:1.35}
+.row .claim{flex:none;padding:.4rem .65rem;font-size:.85rem;white-space:nowrap}
+.row .preparation{grid-column:1/-1;padding:.45rem .2rem 0;border-top:1px solid var(--line)}
+.preparation summary{padding:.4rem .15rem;min-height:38px}
+.preparation .row{margin-top:8px}
+.section-head .add,.section-head [data-add]{background:#efe7fa}
+dialog{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+dialog.composer{padding:0;border-radius:24px}
+.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;background:white;color:var(--green);padding:14px 17px;border-bottom:1px solid var(--line)}
+.dialog-heading h2{font-size:1.28rem}
+.icon-button{width:44px;padding:0;font-size:1.35rem}
+.composer form{margin:0;gap:0;display:flex;flex-direction:column;min-height:0}
+.form-content{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:16px 18px;overflow-y:auto}
+.form-content input:not([type=checkbox]),.form-content textarea{min-height:46px}
+.optional{font-size:.82rem;color:var(--muted);font-weight:500}
+.time-options{padding:10px 12px;border-radius:12px;background:#f6f0fc}
+.switch-line{display:flex;justify-content:space-between;align-items:center;min-height:44px;gap:8px}
+.switch-line input{width:24px;height:24px;accent-color:var(--green)}
+#time-entry{margin-top:8px}
+.form-feedback:empty{display:none}
+.form-feedback{color:#a02943;font-size:.9rem}
+.composer-actions{display:flex;gap:8px;padding:12px 18px 14px;border-top:1px solid var(--line);background:white}
+.composer-actions .primary{flex:1}
+@media(max-width:560px){
+  dialog.composer{position:fixed;inset:auto 0 0;width:min(100%,470px);max-width:100%;max-height:calc(100dvh - env(safe-area-inset-top) - 10px);margin:auto auto 0;border-radius:24px 24px 0 0}
+  dialog.composer[open]{display:flex;flex-direction:column}
+  .composer-actions{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){
+  main{padding-inline:14px}
+  header{padding-inline:14px}
+  .row{padding-inline:9px;column-gap:8px}
+  nav{padding-inline:6px}
+}
+
+
+/* WebKit date/time controls can draw wider than their CSS box. The tap target stays
+   native, while a clipped wrapper owns the visible border and presentation. */
+.picker-control{
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  width:100%;max-width:100%;min-width:0;min-height:46px;margin-top:.4rem;overflow:hidden;
+  padding:9px 12px;border:1px solid #cbbbdc;border-radius:10px;background:white;
+}
+.picker-control:focus-within{outline:3px solid #7459a6;outline-offset:2px}
+.picker-value{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1rem;font-weight:500}
+.picker-icon{flex:0 0 9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 3px 4px 0}
+.form-content .picker-control input{
+  position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;max-height:100%;
+  min-width:0;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ede6fa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="나란히">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<title>나란히</title>
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <header><div class="brand"><img class="mark" src="/icon.png" alt="" width="34" height="34"> 나란히</div><button id="space" class="light" hidden>공유 공간</button></header>
+  <p id="status" role="status" hidden></p>
+  <main id="main"></main>
+  <nav id="nav" aria-label="메인 메뉴" hidden>
+    <button data-tab="today"><span aria-hidden="true">◷</span>오늘</button>
+    <button data-tab="calendar"><span aria-hidden="true">▦</span>일정</button>
+    <button data-tab="task"><span aria-hidden="true">✓</span>할 일</button>
+    <button data-tab="grocery"><span aria-hidden="true">≡</span>장보기</button>
+  </nav>
+</div>
+<dialog id="dialog"></dialog>
+</body>
+</html>

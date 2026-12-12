@@ -1,0 +1,5 @@
+data.json*
+dist/
+.env
+.env.*
+!.env.example

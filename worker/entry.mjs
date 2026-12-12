@@ -1,0 +1,77 @@
+export default {
+  async fetch(request, env, context) {
+    const path = new URL(request.url).pathname;
+    const headers = {
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    };
+
+    try {
+      if (!path.startsWith('/api/')) {
+        const asset = Object.hasOwn(assets, path) && assets[path];
+        if (!asset || request.method !== 'GET') throw fail(404, '페이지를 찾을 수 없어요.');
+        const [type, content] = asset;
+        const body = type === 'image/png' ? Uint8Array.from(atob(content), value => value.charCodeAt(0)) : content;
+        return new Response(body, { headers: { ...headers, 'Content-Type': type } });
+      }
+
+      const route = path.slice(5);
+      if (route === 'web-push-key' && request.method === 'GET') {
+        if (!env.WEB_PUSH_PUBLIC || !env.WEB_PUSH_PRIVATE) throw fail(503, '웹 알림을 준비 중이에요.');
+        return Response.json({ key: env.WEB_PUSH_PUBLIC }, { headers });
+      }
+      const write = !['state', 'web-test'].includes(route);
+      if (request.method !== (route === 'state' ? 'GET' : 'POST')) throw fail(405, '지원하지 않는 요청이에요.');
+      const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
+      let body = {};
+      if (request.method === 'POST') {
+        const reader = request.body?.getReader();
+        if (!reader) throw fail(400, '입력을 확인하세요.');
+        const decoder = new TextDecoder();
+        let input = '';
+        let size = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > 8192) {
+            await reader.cancel();
+            throw fail(413, '입력이 너무 길어요.');
+          }
+          input += decoder.decode(value, { stream: true });
+        }
+        try { body = JSON.parse(input + decoder.decode()); } catch { throw fail(400, '입력을 확인하세요.'); }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, '입력을 확인하세요.');
+      }
+
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const snapshot = await env.DB.prepare('SELECT revision, rooms FROM shared_rooms WHERE id = 1').first();
+        const rooms = JSON.parse(snapshot.rooms);
+        const result = apply(rooms, route, body, token);
+        if (route === 'web-test') {
+          const status = await sendWebPush(env, result, '이 기기의 테스트 알림입니다.');
+          if (status < 200 || status >= 300) throw fail(502, '알림을 전송하지 못했어요. 알림 설정을 확인하고 다시 시도하세요.');
+          return Response.json({ ok: true }, { headers });
+        }
+        if (!write) return Response.json(result, { headers });
+        const updated = await env.DB.prepare(
+          'UPDATE shared_rooms SET rooms = ?, revision = revision + 1 WHERE id = 1 AND revision = ?'
+        ).bind(JSON.stringify(rooms), snapshot.revision).run();
+        if (updated.meta.changes === 1) {
+          if (route === 'add') {
+            const webTargets = webPushRecipients(rooms, token, result);
+            if (webTargets.length) context.waitUntil(notifyWebPartner(env, webTargets, result.kind));
+          }
+          return Response.json(result, { headers });
+        }
+      }
+      throw fail(409, '다른 변경과 겹쳤어요. 다시 시도하세요.');
+    } catch (error) {
+      if (!error.status) console.error(error);
+      return Response.json({ error: error.status ? error.message : '서버에 연결할 수 없어요.' },
+        { headers, status: error.status || 500 });
+    }
+  }
+};
