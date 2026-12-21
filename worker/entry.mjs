@@ -9,6 +9,15 @@ export default {
     };
 
     try {
+      if (path.startsWith('/calendar/')) {
+        if (request.method !== 'GET' && request.method !== 'HEAD') throw fail(405, '지원하지 않는 요청이에요.');
+        const snapshot = await env.DB.prepare('SELECT revision, rooms FROM shared_rooms WHERE id = 1').first();
+        const room = calendarFeedRoom(JSON.parse(snapshot.rooms), path);
+        if (!room) throw fail(404, '구독 주소를 찾을 수 없어요.');
+        return new Response(request.method === 'HEAD' ? null : buildCalendarFeed(room, calendarFeedSubscriber(room, path)), {
+          headers: { ...headers, 'Content-Type': 'text/calendar; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' }
+        });
+      }
       if (!path.startsWith('/api/')) {
         const asset = Object.hasOwn(assets, path) && assets[path];
         if (!asset || request.method !== 'GET') throw fail(404, '페이지를 찾을 수 없어요.');
@@ -22,7 +31,7 @@ export default {
         if (!env.WEB_PUSH_PUBLIC || !env.WEB_PUSH_PRIVATE) throw fail(503, '웹 알림을 준비 중이에요.');
         return Response.json({ key: env.WEB_PUSH_PUBLIC }, { headers });
       }
-      const write = !['state', 'web-test'].includes(route);
+      const write = !['state', 'web-test', 'recover'].includes(route);
       if (request.method !== (route === 'state' ? 'GET' : 'POST')) throw fail(405, '지원하지 않는 요청이에요.');
       const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
       let body = {};
@@ -46,16 +55,26 @@ export default {
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, '입력을 확인하세요.');
       }
 
+      let preparedCalendar;
       for (let attempt = 0; attempt < 6; attempt++) {
         const snapshot = await env.DB.prepare('SELECT revision, rooms FROM shared_rooms WHERE id = 1').first();
         const rooms = JSON.parse(snapshot.rooms);
-        const result = apply(rooms, route, body, token);
+        let result;
+        if (calendarRoutes.has(route)) {
+          preparedCalendar ??= await prepareCalendarAction(rooms, route, body, token, env.CALENDAR_SECRET);
+          const operation = commitCalendarAction(rooms, preparedCalendar, token);
+          result = operation.result;
+          if (!operation.changed) return Response.json(result, { headers });
+        } else {
+          result = apply(rooms, route, body, token);
+          if (route === 'state') result.calendarSync = calendarPublicState(rooms, token, env.CALENDAR_SECRET);
+        }
         if (route === 'web-test') {
           const status = await sendWebPush(env, result, '이 기기의 테스트 알림입니다.');
           if (status < 200 || status >= 300) throw fail(502, '알림을 전송하지 못했어요. 알림 설정을 확인하고 다시 시도하세요.');
           return Response.json({ ok: true }, { headers });
         }
-        if (!write) return Response.json(result, { headers });
+        if (!write || (route === 'add' && result.duplicate)) return Response.json(result, { headers });
         const updated = await env.DB.prepare(
           'UPDATE shared_rooms SET rooms = ?, revision = revision + 1 WHERE id = 1 AND revision = ?'
         ).bind(JSON.stringify(rooms), snapshot.revision).run();
