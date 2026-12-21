@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'naranhi-shell-';
-const CACHE = CACHE_PREFIX + 'v4';
+const CACHE = CACHE_PREFIX + 'v5';
 const SHELL = ['/', '/app.js', '/recurrence.mjs', '/style.css', '/app.webmanifest', '/icon.png', '/icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -39,7 +39,8 @@ self.addEventListener('push', event => {
   try { message = event.data?.json(); } catch {}
   event.waitUntil(self.registration.showNotification(message?.title || '나란히', {
     body: message?.body || '공유 공간에 새 소식이 있어요.',
-    icon: '/icon.png'
+    icon: '/icon.png',
+    tag: message?.tag || ''
   }));
 });
 
@@ -48,7 +49,10 @@ self.addEventListener('notificationclick', event => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = windows.find(window => new URL(window.url).origin === self.location.origin);
-    if (app) await app.focus();
-    else await self.clients.openWindow('/');
+    const days = event.notification.tag?.startsWith('days-');
+    if (app) {
+      await app.focus();
+      if (days) app.postMessage('open-days');
+    } else await self.clients.openWindow(days ? '/#days' : '/');
   })());
 });

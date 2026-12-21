@@ -22,7 +22,7 @@ const files = {
 const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([path, [file, type]]) => [
   path, [type, await readFile('public/' + file, type === 'image/png' ? 'base64' : 'utf8')]
 ])));
-const worker = await Promise.all(['public/recurrence.mjs', 'model.mjs', 'worker/web-push.mjs', 'worker/caldav.mjs', 'worker/public-ical.mjs', 'worker/caldav-write.mjs', 'worker/calendar-feed.mjs', 'worker/calendar-service.mjs', 'worker/entry.mjs']
+const worker = await Promise.all(['public/recurrence.mjs', 'model.mjs', 'worker/web-push.mjs', 'worker/reminders.mjs', 'worker/caldav.mjs', 'worker/public-ical.mjs', 'worker/caldav-write.mjs', 'worker/calendar-feed.mjs', 'worker/calendar-service.mjs', 'worker/entry.mjs']
   .map(async path => (await readFile(path, 'utf8')).replace(/^import .*;\n/gm, '')));
 const ical = (await readFile('worker/vendor/ical.mjs', 'utf8')).replace('export { ICALmodule as default };', 'return ICALmodule;');
 await writeFile('dist/server/index.js', 'const assets = ' + JSON.stringify(assets) + ';\nconst ICAL = (() => {\n' + ical + '\n})();\n' + worker.join('\n'));

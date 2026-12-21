@@ -9,7 +9,7 @@ let token = localStorage.getItem('together-token');
 let state;
 let snapshot;
 let renderedDay;
-let tab = 'today';
+let tab = location.hash === '#days' ? 'days' : 'today';
 let selected = dateKey(new Date());
 let month = selected.slice(0, 7);
 let epoch = 0;
@@ -418,6 +418,40 @@ function daysPage() {
     + '</button>').join('') + '</div>';
 }
 
+function reminderSettings(series) {
+  const offsets = series ? state.dayAlerts?.[series.id] ?? [7, 1, 0] : [];
+  const choices = series ? [[7, '7일 전'], [1, '하루 전'], [0, '당일']] : [['all', '내 기념일 알림 받기']];
+  const fields = choices.map(([value, label]) => {
+    const checked = series ? offsets.includes(value) : state.remindersEnabled !== false;
+    return '<label><input type="checkbox" name="alert" value="' + value + '"' + (checked ? ' checked' : '') + '>' + label + '</label>';
+  }).join('');
+  return '<form class="day-alerts" data-day-id="' + (series?.id || '') + '">'
+    + '<h3>' + (series ? '이 기념일의 내 알림' : '기념일 알림') + '</h3>'
+    + '<p class="muted">한국 시간 오전 9시 · 내 계정에만 적용</p>'
+    + '<div class="alert-choices">' + fields + '</div>'
+    + (series && state.remindersEnabled === false ? '<p class="muted">공유 공간에서 기념일 알림이 꺼져 있어요.</p>' : '')
+    + '<div class="alert-save"><button type="submit">알림 설정 저장</button><span role="status"></span></div>'
+    + '<p role="alert"></p><p class="muted" data-device-status></p></form>';
+}
+
+async function showDeviceStatus() {
+  const target = dialog.querySelector('[data-device-status]');
+  if (!target) return;
+  if (!supportsPush) {
+    target.textContent = 'iPhone에서는 Safari에서 홈 화면에 추가한 뒤 공유 공간에서 알림을 켜세요.';
+    return;
+  }
+  try {
+    const registration = await pushRegistration;
+    const subscribed = registration && await registration.pushManager.getSubscription();
+    target.textContent = subscribed && Notification.permission === 'granted'
+      ? '이 기기에서 웹 푸시를 사용 중이에요.'
+      : '이 기기에서 받으려면 공유 공간에서 알림을 켜세요.';
+  } catch {
+    target.textContent = '공유 공간에서 이 기기의 알림을 확인하세요.';
+  }
+}
+
 function showDay(id) {
   const entry = specialDays().find(day => day.series.id === id);
   if (!entry) return;
@@ -427,9 +461,11 @@ function showDay(id) {
   dialog.innerHTML = '<div class="integration-title"><h2 id="dialog-title">' + escape(series.title) + '</h2><button class="icon-button" data-close aria-label="닫기">×</button></div>'
     + '<p class="muted">' + dayKinds[series.repeat] + ' · ' + origin + '</p><p class="detail-count">' + count + '</p>'
     + (series.notes ? '<p class="item-note">' + escape(series.notes) + '</p>' : '')
+    + reminderSettings(series)
     + (series.repeat === 'countdown' ? '' : dates.map(milestoneLine).join(''))
     + '<div class="actions day-actions"><button data-edit-day="' + id + '">수정 및 삭제</button></div>';
   dialog.showModal();
+  void showDeviceStatus();
 }
 
 function dayEditor(kind, series) {
@@ -798,6 +834,7 @@ function openAdd(kind, parent, item) {
 }
 document.addEventListener('input', event => {
   const field = event.target;
+  if (field.name === 'alert') field.form.querySelector('[role=status]').textContent = '';
   if (field.dataset.prop) {
     const type = rosterDraft.types.find(entry => entry.id === field.closest('[data-type-id]').dataset.typeId);
     type[field.dataset.prop] = field.value;
@@ -956,9 +993,10 @@ function showSpace() {
     + '<div class="notification-settings"><h3>알림</h3>'
     + (supportsPush ? '<div class="actions"><button data-push="enable">알림 켜기</button><button data-push="test">테스트 알림</button><button data-push="disable">알림 끄기</button></div>' :
       '<p class="muted">' + (standalone ? '이 환경에서 푸시 알림을 지원하지 않아요.' : '아이폰 Safari에서 홈 화면에 추가한 뒤 아이콘으로 열어주세요.') + '</p>')
-    + '<p id="push-status" role="status"></p></div><div class="notification-settings"><h3>내 계정 복구</h3><p class="muted">기기를 바꿀 때 사용할 개인 복구 코드를 안전한 곳에 저장하세요.</p><div class="actions"><button data-recovery>복구 코드 보기</button><button data-recovery="rotate">코드 재발급</button></div><p id="recovery-status" role="status"></p></div><div class="actions"><button data-close>닫기</button></div>';
+    + '<p id="push-status" role="status"></p></div>' + reminderSettings() + '<div class="notification-settings"><h3>내 계정 복구</h3><p class="muted">기기를 바꿀 때 사용할 개인 복구 코드를 안전한 곳에 저장하세요.</p><div class="actions"><button data-recovery>복구 코드 보기</button><button data-recovery="rotate">코드 재발급</button></div><p id="recovery-status" role="status"></p></div><div class="actions"><button data-close>닫기</button></div>';
   if (state.invite) dialog.querySelector('#invite-link').value = location.origin + '/#invite=' + encodeURIComponent(state.invite);
   dialog.showModal();
+  void showDeviceStatus();
 }
 async function setupPush(action) {
   if (action === 'enable' && await Notification.requestPermission() !== 'granted') {
@@ -999,7 +1037,20 @@ document.addEventListener('submit', async event => {
   let operationNotice = '';
   const submitText = submit?.textContent;
   try {
-    if (form.id === 'roster-form') {
+    if (form.matches('.day-alerts')) {
+      const id = form.dataset.dayId;
+      const offsets = new FormData(form).getAll('alert');
+      const status = form.querySelector('[role=status]');
+      status.textContent = '';
+      form.querySelector('[role=alert]').textContent = '';
+      form.inert = true;
+      try {
+        await api('day-alerts', id ? { id, offsets: offsets.map(Number) } : { enabled: offsets.length > 0 });
+      } finally {
+        form.inert = false;
+      }
+      status.textContent = offsets.length ? '저장했어요.' : '알림을 껐어요.';
+    } else if (form.id === 'roster-form') {
       if (rosterDraft.types.some(type => !type.name.trim() || !!type.start !== !!type.end)) {
         form.querySelector('details').open = true;
         throw new Error('근무 이름을 입력하고 출퇴근 시간은 둘 다 입력하거나 비워 주세요.');
@@ -1314,6 +1365,7 @@ document.addEventListener('click', async event => {
     button.disabled = true;
     try {
       await setupPush(d.push);
+      void showDeviceStatus();
       feedback.textContent = d.push === 'test' ? '테스트 알림을 전송했어요.' : d.push === 'disable' ? '이 기기의 알림을 껐어요.' : '이 기기의 알림을 켰어요.';
     } catch (error) { feedback.textContent = error.message; }
     finally { button.disabled = false; }
@@ -1420,3 +1472,9 @@ refresh();
 setInterval(refresh, 4000);
 document.addEventListener('visibilitychange', refresh);
 window.addEventListener('online', refresh);
+navigator.serviceWorker?.addEventListener('message', event => {
+  if (event.data !== 'open-days' || !state || dialog.open) return;
+  tab = 'days';
+  render();
+  window.scrollTo(0, 0);
+});

@@ -27,6 +27,9 @@ export default {
       }
 
       const route = path.slice(5);
+      if (route === 'reminder-status' && request.method === 'GET') {
+        return Response.json(await checkReminders(env), { headers });
+      }
       if (route === 'web-push-key' && request.method === 'GET') {
         if (!env.WEB_PUSH_PUBLIC || !env.WEB_PUSH_PRIVATE) throw fail(503, '웹 알림을 준비 중이에요.');
         return Response.json({ key: env.WEB_PUSH_PUBLIC }, { headers });

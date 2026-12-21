@@ -286,3 +286,8 @@ export function milestones(series, today, limit = 10) {
   }
   return dates.sort((a, b) => a.date.localeCompare(b.date)).slice(0, limit);
 }
+
+export function isReminderDay(item) {
+  return item.kind === 'event' && item.stopIndex == null &&
+    ['together', 'anniversary', 'countdown', 'birthday', 'lunar'].includes(item.repeat);
+}

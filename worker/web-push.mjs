@@ -59,14 +59,17 @@ async function webToken(env, origin) {
   return token;
 }
 
-export async function sendWebPush(env, subscription, message) {
+export async function sendWebPush(env, subscription, message, reminderDate) {
   if (!env.WEB_PUSH_PRIVATE || !env.WEB_PUSH_PUBLIC) return 503;
   let phase = 'signing';
   try {
     const origin = new URL(subscription.endpoint).origin;
     const token = await webToken(env, origin);
     phase = 'encryption';
-    const body = await encryptWebPush(subscription, JSON.stringify({ title: '나란히', body: message }));
+    const payload = reminderDate
+      ? { title: '나란히 · 기념일', body: message, tag: 'days-' + reminderDate }
+      : { title: '나란히', body: message };
+    const body = await encryptWebPush(subscription, JSON.stringify(payload));
     phase = 'gateway';
     const res = await fetch(subscription.endpoint, {
       // This Workers runtime supports manual redirects. Treat every 3xx as a failed delivery.

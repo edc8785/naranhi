@@ -1,4 +1,4 @@
-import { occurrence, lunarBirthday } from './public/recurrence.mjs';
+import { occurrence, lunarBirthday, isReminderDay } from './public/recurrence.mjs';
 
 function repeatFields(kind, body, date) {
   if (!body.repeat) return {};
@@ -95,6 +95,8 @@ export function apply(rooms, route, body, token) {
   }
   if (route === 'web-push') {
     const subscription = validatedSubscription(body);
+    const previous = member.webSubscriptions?.find(entry => entry.endpoint === subscription.endpoint);
+    if (previous?.reminder) subscription.reminder = previous.reminder;
     for (const space of rooms) {
       for (const account of space.members) {
         account.webSubscriptions = (account.webSubscriptions || []).filter(entry => entry.endpoint !== subscription.endpoint);
@@ -112,6 +114,19 @@ export function apply(rooms, route, body, token) {
     if (!subscription) throw fail(404, '이 기기에서 알림을 먼저 켜세요.');
     return subscription;
   }
+  if (route === 'day-alerts') {
+    if (typeof body.enabled === 'boolean') {
+      member.remindersEnabled = body.enabled;
+    } else {
+      const item = room.items.find(entry => entry.id === body.id && isReminderDay(entry));
+      if (!item) throw fail(409, '변경된 기념일을 다시 열어 주세요.');
+      if (!Array.isArray(body.offsets) || body.offsets.some(value => ![0, 1, 7].includes(value))) {
+        throw fail(400, '알림 날짜를 확인하세요.');
+      }
+      (member.dayAlerts ??= {})[item.id] = [...new Set(body.offsets)];
+    }
+    return { ok: true };
+  }
   if (route === 'profile') {
     const name = string(body.name, 30);
     if (!name) throw fail(400, '이름을 입력하세요.');
@@ -121,6 +136,8 @@ export function apply(rooms, route, body, token) {
   if (route === 'shifts') return saveShifts(room, body);
   if (route === 'state') {
     return {
+      remindersEnabled: member.remindersEnabled !== false,
+      dayAlerts: member.dayAlerts || {},
       items: room.items.map(item => publicRoomItem(member, item)),
       members: room.members.map(({ id, name, roster }) => ({ id, name, ...(roster ? { roster } : {}) })),
       memberId: member.id,
@@ -177,6 +194,9 @@ export function apply(rooms, route, body, token) {
     if (!item) throw fail(404, '항목을 찾을 수 없어요.');
     if (item.source === 'icloud' || item.calendarPublishedBy) throw fail(409, 'iCloud와 연결된 일정은 캘린더 편집 기능에서 변경해 주세요.');
     if (body.action === 'remove') {
+      if (future && isReminderDay(series)) {
+        for (const account of room.members) delete account.dayAlerts?.[series.id];
+      }
       if (future) series.stopIndex = item.index;
       else if (series) (series.exceptions ??= {})[item.index] = { skipped: true };
       else room.items = room.items.filter(candidate => candidate.id !== item.id);
@@ -217,6 +237,11 @@ export function apply(rooms, route, body, token) {
             (replacement.exceptions ??= {})[0] = { done: true, completedAt: item.completedAt };
           } else if (!rule.repeat) {
             Object.assign(replacement, { done: item.done, completedAt: item.completedAt });
+          }
+          for (const account of room.members) {
+            if (!account.dayAlerts?.[series.id]) continue;
+            if (isReminderDay(replacement)) account.dayAlerts[replacement.id] = account.dayAlerts[series.id];
+            delete account.dayAlerts[series.id];
           }
           series.stopIndex = item.index;
           room.items.push(replacement);
