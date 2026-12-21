@@ -59,14 +59,31 @@ const trimmed = value => typeof value === 'string' ? value.trim() : '';
 const string = (value, max) => trimmed(value).slice(0, max);
 export const fail = (status, message) => Object.assign(new Error(message), { status });
 
+function invitationRoom(rooms, input) {
+  const text = trimmed(input);
+  const code = (text.match(/#invite=([a-f0-9]{48})(?![a-z0-9])/i)?.[1] || text).toLowerCase();
+  if (/^[a-f0-9]{48}$/.test(code)) {
+    const room = rooms.find(entry => entry.invite === code);
+    if (room?.members.length === 1) return room;
+    if (room) throw fail(404, '이미 두 사람이 연결된 공간이에요. 다른 브라우저에서 참여했다면 그곳에서 본인 복구 코드를 확인한 뒤 ‘기존 계정 복구하기’를 눌러 주세요.');
+    if (rooms.some(entry => entry.members.some(member => member.recoveryCode === code))) {
+      throw fail(400, '개인 복구 코드예요. 이 코드는 공유하지 마세요. 초대하는 분이 공유 공간 상단에서 ‘초대 링크 공유’를 눌러야 해요.');
+    }
+  }
+  throw fail(404, '초대 링크를 확인해 주세요. 공유 공간 상단에서 복사한 링크 전체를 붙여 넣어 주세요.');
+}
+
 export function apply(rooms, route, body, token) {
+  if (route === 'invite-check') {
+    invitationRoom(rooms, body.invite);
+    return { available: true };
+  }
   if (route === 'create' || route === 'join') {
     const name = string(body.name, 30);
     if (!name) throw fail(400, '이름을 입력하세요.');
     const member = { id: crypto.randomUUID(), name, token: secret() };
     const room = route === 'create' ? { invite: secret(), members: [], items: [] }
-      : rooms.find(room => room.invite === body.invite && room.members.length === 1);
-    if (!room) throw fail(404, '사용할 수 없는 초대 링크예요.');
+      : invitationRoom(rooms, body.invite);
     room.members.push(member);
     if (route === 'create') rooms.push(room);
     return { token: member.token, memberId: member.id, invite: room.members.length === 1 ? room.invite : null };
@@ -109,6 +126,9 @@ export function apply(rooms, route, body, token) {
     member.webSubscriptions = (member.webSubscriptions || []).filter(entry => entry.endpoint !== body.endpoint);
     return { ok: true };
   }
+  if (route === 'web-push-status') {
+    return { registered: Boolean(member.webSubscriptions?.some(device => device.endpoint === body.endpoint)) };
+  }
   if (route === 'web-test') {
     const subscription = member.webSubscriptions?.find(entry => entry.endpoint === body.endpoint);
     if (!subscription) throw fail(404, '이 기기에서 알림을 먼저 켜세요.');
@@ -130,12 +150,16 @@ export function apply(rooms, route, body, token) {
   if (route === 'profile') {
     const name = string(body.name, 30);
     if (!name) throw fail(400, '이름을 입력하세요.');
+    if (body.expectedName !== undefined && body.expectedName !== member.name && name !== member.name) {
+      throw fail(409, '다른 기기에서 이 계정의 이름을 바꿨어요. 현재 계정을 확인한 뒤 다시 저장해 주세요.');
+    }
     member.name = name;
-    return { ok: true };
+    return { ok: true, name };
   }
   if (route === 'shifts') return saveShifts(room, body);
   if (route === 'state') {
     return {
+      multiplePushDevices: (member.webSubscriptions?.length || 0) > 1,
       remindersEnabled: member.remindersEnabled !== false,
       dayAlerts: member.dayAlerts || {},
       items: room.items.map(item => publicRoomItem(member, item)),

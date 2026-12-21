@@ -1,5 +1,5 @@
 import ICAL from './vendor/ical.mjs';
-import { davFailure, davCredentials, davRead, davEventResource, davEventIdentity, davStrongEtag, parseCalendarEvents, calendarSingleWritableEvent, calendarDate, calendarDateTime, calendarNext, calendarParts, calendarEventRows } from './caldav.mjs';
+import { davFailure, davCredentials, davRead, davReadVersionedEvent, davEventResource, davEventIdentity, davStrongEtag, parseCalendarEvents, calendarSingleWritableEvent, calendarDate, calendarDateTime, calendarNext, calendarParts, calendarEventRows } from './caldav.mjs';
 
 function calWriteValidation(message = '수정할 일정 정보를 확인해 주세요.') {
   return davFailure(400, message);
@@ -91,8 +91,11 @@ async function calWriteRead(calendarURL, resourceURL, authorization, fetcher) {
     throw davFailure(502, 'iCloud 일정을 읽을 수 없어요.');
   }
   const etag = davStrongEtag(response.headers.get('ETag'));
+  if (!etag) {
+    await response.body?.cancel();
+    return davReadVersionedEvent(calendarURL, actualURL, authorization, fetcher);
+  }
   const text = await davRead(response);
-  if (!etag) throw davFailure(502, 'iCloud 일정 버전을 확인할 수 없어요. 다시 동기화해 주세요.');
   return { text, etag, resourceURL: actualURL };
 }
 

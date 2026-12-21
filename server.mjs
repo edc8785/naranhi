@@ -16,6 +16,7 @@ const assets = {
   '/style.css': ['style.css', 'text/css'],
   '/sw.js': ['sw.js', 'text/javascript'],
   '/app.webmanifest': ['app.webmanifest', 'application/manifest+json'],
+  '/home-lavender.png': ['home-lavender.png', 'image/png'],
   '/icon.png': ['icon.png', 'image/png'],
   '/icon-512.png': ['icon-512.png', 'image/png']
 };
@@ -91,7 +92,7 @@ export function createServer(file, options = {}) {
         if (['calendar-connect', 'calendar-link'].includes(route) && !localConnection) throw fail(400, '캘린더는 HTTPS 환경 또는 이 Mac에서만 연결할 수 있어요.');
         preparedCalendar = await prepareCalendarAction(rooms, route, body, token, calendarKey, options.calendarFetch);
       }
-      const previous = req.method === 'POST' && route !== 'recover' ? JSON.stringify(rooms) : null;
+      const previous = req.method === 'POST' && !['recover', 'invite-check', 'web-push-status'].includes(route) ? JSON.stringify(rooms) : null;
       const operation = preparedCalendar ? commitCalendarAction(rooms, preparedCalendar, token) : null;
       const result = operation ? operation.result : apply(rooms, route, body, token);
       if (route === 'state') result.calendarSync = calendarPublicState(rooms, token, localConnection ? calendarKey : null);

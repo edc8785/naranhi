@@ -72,7 +72,10 @@ async function refresh() {
     snapshot = data;
     if (connectionError) message();
     connectionError = false;
-    if (changed) render();
+    if (changed) {
+      render();
+      if (dialog.open) refreshSpaceIdentity();
+    }
     updateCalendarSyncNotice();
     void syncCalendarIfDue();
   } catch (error) {
@@ -431,7 +434,7 @@ function reminderSettings(series) {
     + '<div class="alert-choices">' + fields + '</div>'
     + (series && state.remindersEnabled === false ? '<p class="muted">공유 공간에서 기념일 알림이 꺼져 있어요.</p>' : '')
     + '<div class="alert-save"><button type="submit">알림 설정 저장</button><span role="status"></span></div>'
-    + '<p role="alert"></p><p class="muted" data-device-status></p></form>';
+    + '<p role="alert"></p>' + (series ? '<p class="muted" data-device-status></p>' : '') + '</form>';
 }
 
 async function showDeviceStatus() {
@@ -444,9 +447,14 @@ async function showDeviceStatus() {
   try {
     const registration = await pushRegistration;
     const subscribed = registration && await registration.pushManager.getSubscription();
-    target.textContent = subscribed && Notification.permission === 'granted'
-      ? '이 기기에서 웹 푸시를 사용 중이에요.'
-      : '이 기기에서 받으려면 공유 공간에서 알림을 켜세요.';
+    if (!subscribed || Notification.permission !== 'granted') {
+      target.textContent = '이 기기에서 받으려면 공유 공간에서 알림을 켜세요.';
+      return;
+    }
+    const { registered } = await api('web-push-status', { endpoint: subscribed.endpoint });
+    target.textContent = registered
+      ? '이 기기가 현재 계정의 알림 수신 기기로 등록돼 있어요.'
+      : '이 기기가 현재 계정에 연결되지 않았어요. 공유 공간에서 알림 켜기를 눌러 주세요.';
   } catch {
     target.textContent = '공유 공간에서 이 기기의 알림을 확인하세요.';
   }
@@ -728,9 +736,9 @@ function onboarding() {
     + (invite ? '초대받은 공간에서\n함께 시작해요' : '둘의 하루를\n한곳에 모아요')
     + '</h1><p>일정부터 할 일, 장보기까지<br>둘이 함께 기록하고 챙겨요.</p></div>'
     + '<form id="onboard"><label>내 이름<input name="name" maxlength="30" autocomplete="given-name" placeholder="이름 또는 애칭" required></label>'
-    + '<label>초대 코드 또는 링크 <span class="muted">(선택)</span><input name="invite" autocomplete="off" autocapitalize="off" placeholder="상대에게 받은 초대 링크" value="' + escape(invite) + '"></label>'
+    + '<label>초대 코드 또는 링크 <span class="muted">(선택)</span><input name="invite" autocomplete="off" autocapitalize="off" placeholder="상대에게 받은 초대 링크 (복구 코드 제외)" value="' + escape(invite) + '"></label>'
     + '<button class="primary">' + (invite ? '함께 쓰기' : '시작하기') + '</button><p role="alert"></p></form>'
-    + '<button class="light" data-recover>기존 계정 복구하기</button><p class="muted">iPhone에서 Safari의 공유 → 홈 화면에 추가를 선택하면 알림을 받을 수 있어요.</p></div>';
+    + '<p class="muted">다른 브라우저에서 이미 참여했다면 그곳의 공유 공간에서 본인 복구 코드를 확인하세요.</p><button class="light" data-recover>기존 계정 복구하기</button><p class="muted">iPhone에서 Safari의 공유 → 홈 화면에 추가를 선택하면 알림을 받을 수 있어요.</p></div>';
 }
 function render() {
   nav.hidden = space.hidden = !snapshot;
@@ -982,22 +990,91 @@ dialog.addEventListener('close', () => {
   delete dialog.dataset.view;
 });
 
+function refreshSpaceIdentity() {
+  const form = dialog.querySelector('#rename-form');
+  if (!form || !state) return;
+  const field = form.elements.namedItem('name');
+  const current = memberName(state.memberId);
+  const spaceLabel = state.members[0].id.slice(0, 8).toUpperCase();
+  const me = state.members.findIndex(member => member.id === state.memberId);
+  const label = index => index === 0 ? '🐻 곰' : '🐰 토끼';
+  dialog.querySelector('#space-identity').textContent = '공간 ' + spaceLabel + ' · 이 기기 ' + label(me);
+  const partner = state.members.find(member => member.id !== state.memberId);
+  dialog.querySelector('#space-names').textContent = '나 · ' + current + (partner ? '　상대 · ' + partner.name : '　상대방 참여 전');
+  dialog.querySelector('#space-help').textContent = (state.multiplePushDevices ? '이 계정에 알림 기기가 여러 대 등록돼 있어요. ' : '')
+    + '두 분의 공간 번호는 같고, 계정은 곰과 토끼로 달라야 해요. 이름을 바꿔도 계정은 그대로예요.';
+  if (field.defaultValue !== current && !form.dataset.saving) {
+    const edited = field.value !== field.defaultValue;
+    field.defaultValue = current;
+    if (!edited) field.value = current;
+    form.querySelector('[role=alert]').textContent = '다른 기기에서 이 계정의 이름을 변경했어요. 두 분이 같은 계정인지 확인해 주세요.';
+  }
+}
+
 function showSpace() {
   dialog.classList.remove('composer');
   dialog.setAttribute('aria-labelledby', 'dialog-title');
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  dialog.innerHTML = '<h2 id="dialog-title">공유 공간</h2><p class="muted">' + state.members.map(member => escape(member.name)).join(' · ')
-    + '</p>' + (state.invite ? '<form><label>한 사람만 사용할 수 있는 초대 코드<input id="invite-link" readonly></label><button type="button" data-share>초대 코드 공유</button></form>' : '')
-    + '<form id="rename-form"><label>내 이름<input name="name" maxlength="30" value="' + escape(memberName(state.memberId)) + '" required></label><button>이름 저장</button><p role="alert"></p></form>'
+  dialog.innerHTML = '<h2 id="dialog-title">공유 공간</h2><p id="space-identity"></p><p id="space-names"></p><p id="space-help" class="muted"></p>' + (state.invite ? '<form><label>상대방용 일회용 초대 링크<input id="invite-link" readonly></label><button type="button" data-share>초대 링크 공유</button></form>' : '')
+    + '<form id="rename-form"><label>내 이름<input name="name" autocomplete="off" maxlength="30" value="' + escape(memberName(state.memberId)) + '" required></label><button>이름 저장</button><p role="alert"></p></form>'
     + '<div class="notification-settings"><h3>캘린더 연동</h3><p class="muted">아이폰 iCloud 일정과 나란히를 연결해요.</p><div class="actions"><button type="button" data-icloud-settings>' + icon('cloud') + ' iCloud 캘린더 관리</button></div></div>'
-    + '<div class="notification-settings"><h3>알림</h3>'
+    + '<div class="notification-settings"><h3>알림</h3><p class="muted">상대가 나란히에서 새 일정을 등록하면 이 기기로 알려 드려요.</p><p data-device-status class="muted"></p>'
     + (supportsPush ? '<div class="actions"><button data-push="enable">알림 켜기</button><button data-push="test">테스트 알림</button><button data-push="disable">알림 끄기</button></div>' :
       '<p class="muted">' + (standalone ? '이 환경에서 푸시 알림을 지원하지 않아요.' : '아이폰 Safari에서 홈 화면에 추가한 뒤 아이콘으로 열어주세요.') + '</p>')
-    + '<p id="push-status" role="status"></p></div>' + reminderSettings() + '<div class="notification-settings"><h3>내 계정 복구</h3><p class="muted">기기를 바꿀 때 사용할 개인 복구 코드를 안전한 곳에 저장하세요.</p><div class="actions"><button data-recovery>복구 코드 보기</button><button data-recovery="rotate">코드 재발급</button></div><p id="recovery-status" role="status"></p></div><div class="actions"><button data-close>닫기</button></div>';
+    + '<p id="push-status" role="status"></p></div>' + reminderSettings() + '<div class="notification-settings"><h3>내 계정 복구</h3><p class="muted">내 기기에서만 쓰는 코드예요. Safari에서 홈 화면 앱으로 옮길 때 ‘기존 계정 복구하기’에 입력하세요. 상대에게 보내지 마세요.</p><div class="actions"><button data-recovery>복구 코드 보기</button><button data-recovery="rotate">코드 재발급</button></div><p id="recovery-status" role="status"></p></div>'
+    + '<section class="notification-settings"><h3>이 기기 관리</h3><p class="muted">현재 ' + (standalone ? '홈 화면 앱' : '브라우저') + '의 로그인 기록과 알림 연결을 지워요. 공유 일정, 계정, iCloud 연동과 다른 기기의 로그인은 유지돼요.</p>'
+    + '<div class="actions"><button class="danger" data-logout>로그아웃 및 기록 삭제</button></div>'
+    + '<div id="logout-check" hidden><p>다시 들어오려면 본인의 복구 코드가 필요해요. 이전 초대 링크는 다시 쓸 수 없어요. 이 기기에서 로그아웃할까요?</p>'
+    + '<div class="actions"><button data-logout-cancel>취소</button><button class="danger" data-logout-confirm>로그아웃하기</button></div></div><p role="alert" id="logout-status"></p></section>'
+    + '<div class="actions"><button data-close>닫기</button></div>';
+  refreshSpaceIdentity();
   if (state.invite) dialog.querySelector('#invite-link').value = location.origin + '/#invite=' + encodeURIComponent(state.invite);
   dialog.showModal();
   void showDeviceStatus();
 }
+async function disconnectLocalPush() {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (!registration) return;
+  const subscription = await registration.pushManager?.getSubscription();
+  if (subscription) {
+    const results = await Promise.allSettled([
+      api('web-push-off', { endpoint: subscription.endpoint }),
+      subscription.unsubscribe()
+    ]);
+    if (results[0].status === 'rejected' && !results[1].value) throw new Error();
+  }
+  for (const notice of await registration.getNotifications?.() || []) notice.close();
+}
+
+async function logoutHere() {
+  const feedback = dialog.querySelector('#logout-status');
+  if (pendingWrites || dialog.querySelector('button:disabled[data-push],button:disabled[data-recovery]')) {
+    feedback.textContent = '저장이 끝나면 다시 시도해 주세요.';
+    return;
+  }
+  ++epoch;
+  ++pendingWrites;
+  dialog.inert = true;
+  feedback.textContent = '이 기기의 연결을 정리하고 있어요.';
+  let timer;
+  let warning = false;
+  try {
+    await Promise.race([disconnectLocalPush(), new Promise((_, reject) => {
+      timer = setTimeout(reject, 5000);
+    })]);
+  } catch {
+    warning = true;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (localStorage.getItem('together-token') === token) localStorage.removeItem('together-token');
+  token = snapshot = state = null;
+  dialog.replaceChildren();
+  main.replaceChildren();
+  history.replaceState(null, '', warning ? '/#check-notifications' : '/');
+  location.reload();
+}
+
 async function setupPush(action) {
   if (action === 'enable' && await Notification.requestPermission() !== 'granted') {
     throw new Error('아이폰 설정에서 나란히 알림을 허용해 주세요.');
@@ -1198,6 +1275,15 @@ document.addEventListener('submit', async event => {
           }
         }
       }
+      if (saved?.partnerPushStatus && state.members.length === 2 && !form.dataset.special) {
+        const notice = {
+          accepted: '상대방 알림이 푸시 서버에 접수됐어요.',
+          unregistered: '상대방 계정에 알림 수신 기기가 없어요. 상대방이 홈 화면 앱의 공유 공간에서 알림을 켜야 해요.',
+          expired: '상대방의 알림 연결이 만료됐어요. 상대방 기기에서 알림을 끈 뒤 다시 켜 주세요.',
+          failed: '상대방 알림 전송을 확인하지 못했어요. 일정을 다시 등록할 필요는 없어요.'
+        }[saved.partnerPushStatus];
+        operationNotice = [operationNotice || '일정을 저장했어요.', notice].join(' ');
+      }
       dialog.close();
       if (!form.dataset.special && form.dataset.kind === 'event' && inputs.date && (tab === 'calendar' || inputs.date !== dateKey(new Date()))) {
         selected = inputs.date;
@@ -1226,7 +1312,9 @@ document.addEventListener('submit', async event => {
       if (kind === 'task') taskFilter = 'open';
       else groceryFilter = 'open';
     } else if (form.id === 'rename-form') {
-      await api('profile', inputs);
+      const field = form.elements.namedItem('name');
+      const result = await api('profile', { name: inputs.name, expectedName: field.defaultValue });
+      field.defaultValue = field.value = result.name || inputs.name.trim();
       form.querySelector('[role=alert]').textContent = '이름을 저장했어요.';
     }
   } catch (error) {
@@ -1330,6 +1418,15 @@ document.addEventListener('click', async event => {
     dialog.showModal();
     return;
   }
+  if ('logout' in d || 'logoutCancel' in d) {
+    const check = dialog.querySelector('#logout-check');
+    check.hidden = 'logoutCancel' in d;
+    const open = dialog.querySelector('[data-logout]');
+    open.hidden = !check.hidden;
+    (check.hidden ? open : check.querySelector('[data-logout-cancel]')).focus();
+    return;
+  }
+  if ('logoutConfirm' in d) return logoutHere();
   if ('recovery' in d) {
     if (d.recovery === 'rotate' && !confirm('이전 복구 코드는 사용할 수 없게 됩니다. 새 코드를 발급할까요?')) return;
     const feedback = dialog.querySelector('#recovery-status');
@@ -1374,7 +1471,7 @@ document.addEventListener('click', async event => {
   if ('share' in d) {
     const field = dialog.querySelector('#invite-link');
     try {
-      if (navigator.share) await navigator.share({ title: '나란히 초대', text: '나란히 홈 화면 앱에서 이 초대 코드를 입력해 주세요. ' + field.value });
+      if (navigator.share) await navigator.share({ title: '나란히 초대', text: '나란히를 사용할 앱이나 브라우저 한 곳에서만 이 링크로 참여해 주세요. ' + field.value });
       else if (navigator.clipboard) {
         await navigator.clipboard.writeText(field.value);
         dialog.querySelector('#push-status').textContent = '초대 코드를 복사했어요.';
@@ -1450,8 +1547,10 @@ document.addEventListener('click', async event => {
     if (d.remove && dialog.open) dialog.close();
   } catch (error) {
     const feedback = editor?.querySelector('[role=alert]');
-    if (feedback) feedback.textContent = error.message;
-    else message(error.message);
+    if (feedback) {
+      feedback.textContent = error.message;
+      feedback.scrollIntoView({ block: 'nearest' });
+    } else message(error.message);
   } finally {
     if (editor) delete editor.dataset.saving;
     if (save) save.disabled = false;
@@ -1469,6 +1568,20 @@ for (const button of nav.children) {
 space.innerHTML = icon('settings') + '<span>공유 공간</span>';
 render();
 refresh();
+if (!token && location.hash === '#check-notifications') {
+  message('로그아웃했어요. 알림 해제를 확인하지 못했어요. 기기 설정에서 나란히 알림을 확인해 주세요.');
+  history.replaceState(null, '', '/');
+}
+function checkSession() {
+  if (localStorage.getItem('together-token') !== token) {
+    history.replaceState(null, '', '/');
+    location.reload();
+  }
+}
+window.addEventListener('storage', event => {
+  if (event.key === 'together-token' || event.key === null) checkSession();
+});
+window.addEventListener('pageshow', event => { if (event.persisted) checkSession(); });
 setInterval(refresh, 4000);
 document.addEventListener('visibilitychange', refresh);
 window.addEventListener('online', refresh);

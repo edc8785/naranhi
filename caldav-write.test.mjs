@@ -182,3 +182,27 @@ test('a rejected partition write retries the Apple gateway with the same conditi
   assert.equal(requests[0].options.body, requests[1].options.body);
   assert.equal(result.remoteUid, 'gateway-retry');
 });
+
+test('missing or weak GET version requires matching calendar-multiget before deletion', async () => {
+  for (const [href, tag, status] of [['existing.ics','"old"',204], ['existing.ics','"changed"',409],
+    ['other.ics','"old"',502], ['existing.ics','W/"old"',502]]) {
+    const methods = [];
+    const result = deleteICloudEvent(email, password, calendar, resource, '"old"', async (url, init) => {
+      methods.push(init.method);
+      if (init.method === 'GET') return new Response(calendarText(), {headers: status === 204 ? {} : {ETag:'W/"old"'}});
+      if (init.method === 'REPORT') {
+        assert.equal(url, calendar);
+        assert.match(init.body, /calendar-multiget/);
+        assert.ok(init.body.includes('/123/calendars/work/existing.ics'));
+        return new Response('<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:response><D:href>/123/calendars/work/' + href
+          + '</D:href><D:propstat><D:prop><D:getetag>' + tag + '</D:getetag><C:calendar-data><![CDATA[' + calendarText()
+          + ']]></C:calendar-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>', {status:207});
+      }
+      assert.equal(init.headers['If-Match'], '"old"');
+      return new Response(null,{status:204});
+    });
+    if (status === 204) assert.equal((await result).deleted,true);
+    else await assert.rejects(result,{status});
+    assert.deepEqual(methods,status === 204 ? ['GET','REPORT','DELETE'] : ['GET','REPORT']);
+  }
+});

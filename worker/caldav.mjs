@@ -529,3 +529,23 @@ export async function fetchICloudEvents(email, password, calendar, from, to, fet
   const plain = await davRequest(id, authorization, 'REPORT', 1, query(false), fetcher);
   return collect(plain);
 }
+
+// GET can lose a strong ETag in transit. Request the exact resource and
+// version together so the body checked before a write belongs to that ETag.
+export async function davReadVersionedEvent(calendar, resource, authorization, fetcher) {
+  const target = davEventIdentity(calendar, resource);
+  const path = new URL(target).pathname.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const body = '<C:calendar-multiget ' + davNamespace + '><D:prop><D:getetag/><C:calendar-data/></D:prop>'
+    + '<D:href>' + path + '</D:href></C:calendar-multiget>';
+  const { root, url } = await davRequest(calendar, authorization, 'REPORT', 1, body, fetcher);
+  const responses = xmlChildren(root, 'response');
+  const invalid = () => davFailure(502, 'iCloud 일정 버전을 확인할 수 없어요. 다시 동기화해 주세요.');
+  if (responses.length !== 1) throw invalid();
+  const href = xmlChild(responses[0], 'href')?.text.trim();
+  if (!href || davEventIdentity(calendar, new URL(href, url).href) !== target) throw invalid();
+  const props = davProperties(responses[0]);
+  const etag = davStrongEtag(xmlChild(props, 'getetag')?.text.trim());
+  const text = xmlChild(props, 'calendar-data')?.text;
+  if (!etag || !text?.trim()) throw invalid();
+  return { text, etag, resourceURL: resource };
+}

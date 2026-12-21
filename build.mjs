@@ -16,6 +16,7 @@ const files = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.webmanifest': ['app.webmanifest', 'application/manifest+json'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/home-lavender.png': ['home-lavender.png', 'image/png'],
   '/icon.png': ['icon.png', 'image/png'],
   '/icon-512.png': ['icon-512.png', 'image/png']
 };

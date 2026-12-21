@@ -34,7 +34,7 @@ export default {
         if (!env.WEB_PUSH_PUBLIC || !env.WEB_PUSH_PRIVATE) throw fail(503, '웹 알림을 준비 중이에요.');
         return Response.json({ key: env.WEB_PUSH_PUBLIC }, { headers });
       }
-      const write = !['state', 'web-test', 'recover'].includes(route);
+      const write = !['state', 'web-test', 'recover', 'invite-check', 'web-push-status'].includes(route);
       if (request.method !== (route === 'state' ? 'GET' : 'POST')) throw fail(405, '지원하지 않는 요청이에요.');
       const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
       let body = {};
@@ -74,6 +74,7 @@ export default {
         }
         if (route === 'web-test') {
           const status = await sendWebPush(env, result, '이 기기의 테스트 알림입니다.');
+          if (status === 404 || status === 410) throw fail(410, '알림 연결이 만료됐어요. 알림을 끈 뒤 다시 켜 주세요.');
           if (status < 200 || status >= 300) throw fail(502, '알림을 전송하지 못했어요. 알림 설정을 확인하고 다시 시도하세요.');
           return Response.json({ ok: true }, { headers });
         }
@@ -84,7 +85,14 @@ export default {
         if (updated.meta.changes === 1) {
           if (route === 'add') {
             const webTargets = webPushRecipients(rooms, token, result);
-            if (webTargets.length) context.waitUntil(notifyWebPartner(env, webTargets, result.kind));
+            if (result.kind === 'event') {
+              // The event is committed. A push failure must not cause the client to save it again.
+              result.partnerPushScheduled = webTargets.length > 0;
+              result.partnerPushStatus = await notifyWebPartner(env, webTargets, result.kind).catch(() => 'failed');
+              console.info('Partner event push', result.partnerPushStatus);
+            } else if (webTargets.length) {
+              context.waitUntil(notifyWebPartner(env, webTargets, result.kind));
+            }
           }
           return Response.json(result, { headers });
         }

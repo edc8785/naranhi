@@ -159,3 +159,32 @@ test('an edit rejects a stale version and an older stored item can be edited saf
   }, owner.token);
   assert.equal(task.title, '최신 내용');
 });
+
+test('checking an invite never joins, and distinguishes recovery and used codes', () => {
+  const rooms = [];
+  const owner = apply(rooms, 'create', {name:'A'});
+  const {code} = apply(rooms, 'recovery-code', {}, owner.token);
+  const check = invite => apply(rooms, 'invite-check', {invite});
+  const before = JSON.stringify(rooms);
+  assert.deepEqual(check(owner.invite), {available:true});
+  assert.throws(() => check(code), /복구 코드/);
+  assert.throws(() => check(''), /초대 링크/);
+  assert.equal(JSON.stringify(rooms), before);
+  apply(rooms, 'join', {name:'B', invite:'나란히 초대 https://example.org/#invite=' + owner.invite});
+  assert.throws(() => check(owner.invite), /이미/);
+  assert.equal(rooms[0].members.length, 2);
+});
+
+test('two devices on one account cannot overwrite a newer name from a stale form', () => {
+  const rooms = [];
+  const a = apply(rooms,'create',{name:'첫째'});
+  const b = apply(rooms,'join',{name:'둘째', invite:a.invite});
+  const code = apply(rooms,'recovery-code',{},a.token).code;
+  const otherDevice = apply(rooms,'recover',{code});
+  apply(rooms,'profile',{name:'새 이름',expectedName:'첫째'},a.token);
+  assert.throws(() => apply(rooms,'profile',{name:'이전 이름',expectedName:'첫째'},otherDevice.token),{status:409});
+  const state = apply(rooms,'state',{},otherDevice.token);
+  assert.equal(state.memberId,a.memberId);
+  assert.deepEqual(state.members.map(m=>m.name),['새 이름','둘째']);
+  assert.equal(apply(rooms,'state',{},b.token).memberId,b.memberId);
+});

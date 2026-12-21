@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'naranhi-shell-';
-const CACHE = CACHE_PREFIX + 'v5';
-const SHELL = ['/', '/app.js', '/recurrence.mjs', '/style.css', '/app.webmanifest', '/icon.png', '/icon-512.png'];
+const CACHE = CACHE_PREFIX + 'v6';
+const SHELL = ['/', '/app.js', '/recurrence.mjs', '/style.css', '/app.webmanifest', '/icon.png', '/icon-512.png', '/home-lavender.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));

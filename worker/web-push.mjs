@@ -74,6 +74,7 @@ export async function sendWebPush(env, subscription, message, reminderDate) {
     const res = await fetch(subscription.endpoint, {
       // This Workers runtime supports manual redirects. Treat every 3xx as a failed delivery.
       redirect: 'manual',
+      signal: AbortSignal.timeout(6000),
       method: 'POST',
       headers: {
         Authorization: 'vapid t=' + token + ', k=' + env.WEB_PUSH_PUBLIC,
@@ -104,8 +105,13 @@ export async function notifyWebPartner(env, subscriptions, kind) {
     task: '상대가 새 할 일을 추가했어요.',
     grocery: '상대가 장보기 항목을 추가했어요.'
   };
-  await Promise.all(subscriptions.map(async subscription => {
+  if (!subscriptions.length) return 'unregistered';
+  const statuses = await Promise.all(subscriptions.map(async subscription => {
     const status = await sendWebPush(env, subscription, messages[kind]);
     if (status >= 400 && status !== 404 && status !== 410) console.error('Web Push endpoint responded', status);
+    return status;
   }));
+  if (statuses.some(status => status >= 200 && status < 300)) return 'accepted';
+  if (statuses.every(status => status === 404 || status === 410)) return 'expired';
+  return 'failed';
 }
